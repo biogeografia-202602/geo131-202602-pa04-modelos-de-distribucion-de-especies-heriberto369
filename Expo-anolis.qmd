@@ -1,0 +1,228 @@
+---
+title: "Modelado de distribución del género *Anolis* en La Española"
+subtitle: "Comparación de algoritmos SDM bajo validación cruzada espacial"
+author: "Heriberto Miguel Matos Castillo"
+date: today
+format:
+  revealjs:
+    theme: simple
+    slide-number: true
+    transition: slide
+    embed-resources: true
+    width: 1600
+    height: 950
+    margin: 0.04
+    scrollable: true
+editor: source
+---
+
+```{=html}
+<style>
+.reveal {
+  font-size: 38px;
+}
+.reveal h1 {
+  font-size: 1.55em;
+  color: #1b4332;
+}
+.reveal h2 {
+  font-size: 1.22em;
+  color: #1b4332;
+  border-bottom: 3px solid #2d6a4f;
+  padding-bottom: 6px;
+  margin-bottom: 16px;
+}
+.reveal p, .reveal li {
+  font-size: 1em;
+  line-height: 1.32;
+}
+.reveal ul, .reveal ol {
+  margin-bottom: 12px;
+}
+.reveal table {
+  font-size: 0.88em;
+  margin-top: 16px;
+}
+.reveal img {
+  max-height: 680px;
+  max-width: 98%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+  margin: 6px auto 0 auto;
+}
+.reveal figure {
+  margin: 0;
+}
+.small-note {
+  font-size: 0.8em;
+  color: #4a5568;
+}
+</style>
+```
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = FALSE,
+  warning = FALSE,
+  message = FALSE,
+  fig.align = "center",
+  out.width = "96%"
+)
+library(readr)
+library(knitr)
+library(terra)
+library(ggplot2)
+```
+
+## Introducción y marco conceptual
+
+-   **Modelos de distribución (SDM):** relacionan presencias con variables ambientales para proyectar el **nicho realizado** (Hutchinson; Soberón & Peterson).
+-   **Radiación de *Anolis* en La Española:** alta diversidad de ecomorfos desde bosques secos costeros hasta bosques nublados de montaña (Losos; Mahler et al.).
+-   **Ecofisiología ectoterma:** la actividad, metabolismo y balance hídrico dependen de la temperatura y la humedad (Huey & Slatkin; Kearney et al.).
+-   **Enfoque de género:** evalúa la envolvente bioclimática agregada del clado frente a la heterogeneidad ambiental de la isla (Smith et al.).
+
+## Pregunta de investigación y objetivos
+
+**Pregunta:** ¿Cómo se distribuye la idoneidad ambiental de *Anolis* en La Española, qué algoritmo (MaxEnt, Random Forest o CART) predice mejor bajo validación espacial y qué variables dominan el patrón?
+
+-   **Objetivo general:** Modelar la distribución potencial del género *Anolis* en La Española comparando MaxEnt, Random Forest y CART bajo validación cruzada espacial.
+-   **Objetivos específicos:**
+    1.  Depurar ocurrencias a \~1 km ($n = 2,112$) y seleccionar variables no colineales.
+    2.  Comparar el desempeño (AUC-ROC y TSS) en 5 bloques espaciales.
+    3.  Determinar la importancia relativa de las variables climáticas y topográficas.
+
+## Datos de ocurrencia y depuración espacial
+
+-   **Adelgazamiento a \~1 km (`rnaturalearth`):** reduce 5,984 registros de GBIF a **2,112 presencias independientes**, corrigiendo el sesgo hacia carreteras y ciudades.
+
+```{r fig1}
+knitr::include_graphics("resultados/figuras/fig1_ocurrencias_anolis.png")
+```
+
+## Variables ambientales: ¿por qué fueron elegidas?
+
+Seleccionadas a \~1 km tras descartar colinealidad (correlación de Spearman):
+
+1.  **Temperatura media anual (`bio01_temp`, CHELSA v2.1):** regula la tasa metabólica, actividad locomotora y límites térmicos de ectotermos.
+2.  **Precipitación anual (`bio12_prec`, CHELSA v2.1):** controla la disponibilidad hídrica, productividad vegetal y abundancia de artrópodos presa.
+3.  **Estacionalidad de precipitación (`bio15_prec_est`, CHELSA v2.1):** mide el estrés hídrico en época seca, crítico para huevos y juveniles.
+4.  **Pendiente del terreno (`pendiente`, AWS Terrain / `elevatr`):** captura la heterogeneidad topográfica y refugios microclimáticos en montañas.
+
+## Métodos estadísticos: ¿por qué fueron usados?
+
+-   **Puntos de fondo (**$n = 2,112$): caracterizan el ambiente disponible al trabajar con datos de solo presencia.
+-   **MaxEnt (`maxnet`):** robusto en datos de presencia-fondo; usa regularización para evitar sobreajuste.
+-   **Random Forest (500 árboles):** captura relaciones no lineales complejas y mide importancia de variables (`MeanDecreaseGini`).
+-   **CART (`rpart`):** árbol de decisión simple para contrastar reglas de partición frente a ensambles complejos.
+-   **Validación cruzada espacial (5 bloques *k-means*):** evita métricas infladas por autocorrelación espacial (Roberts et al.).
+-   **Métricas AUC-ROC y TSS:** miden capacidad discriminativa (AUC) y equilibrio sensibilidad-especificidad (TSS).
+
+## Resultados: desempeño de los modelos
+
+```{r tabla1}
+metricas <- read_csv("resultados/metricas_cv_espacial.csv", show_col_types = FALSE)
+kable(
+  metricas,
+  col.names = c("Modelo", "AUC media", "AUC DE", "TSS media", "TSS DE")
+)
+```
+
+-   **MaxEnt** logró el mayor poder discriminativo promedio ($\text{AUC} = 0.580$; $\text{TSS} = 0.158$).
+-   **Random Forest** ocupó el segundo lugar ($\text{AUC} = 0.566$), pero mostró la **mayor estabilidad entre bloques** ($\text{DE} = 0.030$).
+-   **CART** presentó menor discriminación ($\text{AUC} = 0.557$; $\text{TSS} = 0.117$).
+
+## Resultados: mapas de idoneidad ambiental
+
+```{r fig2, fig.width=11, fig.height=9.2, dpi=300}
+archivos_mapas <- sort(list.files("resultados/mapas", pattern = "\\.tif$", full.names = TRUE))
+
+extraer_df <- function(r, etiqueta) {
+  df <- as.data.frame(r, xy = TRUE, na.rm = TRUE)
+  names(df)[3] <- "Idoneidad"
+  nom <- tolower(etiqueta)
+  df$Modelo <- ifelse(grepl("max", nom), "MaxEnt",
+               ifelse(grepl("rf|random", nom), "Random Forest",
+               ifelse(grepl("cart|rpart", nom), "CART", etiqueta)))
+  df
+}
+
+if (length(archivos_mapas) == 1) {
+  r_multi <- rast(archivos_mapas[1])
+  lista_df <- lapply(seq_len(nlyr(r_multi)), function(i) {
+    extraer_df(r_multi[[i]], names(r_multi)[i])
+  })
+} else {
+  lista_df <- lapply(archivos_mapas, function(f) {
+    extraer_df(rast(f), tools::file_path_sans_ext(basename(f)))
+  })
+}
+
+df_largo <- do.call(rbind, lista_df)
+orden <- intersect(c("MaxEnt", "Random Forest", "CART"), unique(df_largo$Modelo))
+if (length(orden) > 0) {
+  df_largo$Modelo <- factor(df_largo$Modelo, levels = orden)
+}
+
+ggplot(df_largo, aes(x = x, y = y, fill = Idoneidad)) +
+  geom_raster() +
+  facet_wrap(~ Modelo, ncol = 1) +
+  scale_fill_viridis_c(name = "Idoneidad", option = "D") +
+  coord_equal() +
+  labs(x = NULL, y = NULL) +
+  theme_minimal(base_size = 18) +
+  theme(
+    strip.text = element_text(face = "bold", size = 22),
+    axis.text = element_text(size = 13),
+    legend.title = element_text(size = 18, face = "bold"),
+    legend.text = element_text(size = 15),
+    legend.key.height = unit(2.2, "cm"),
+    panel.grid.minor = element_blank()
+  )
+```
+
+## Resultados: importancia de variables
+
+-   **Orden de influencia (`MeanDecreaseGini`):** Precipitación anual (577.7) \> Estacionalidad (571.1) \> Pendiente (498.1) \> Temperatura (390.8).
+
+```{r fig3}
+knitr::include_graphics("resultados/figuras/fig3_importancia_variables.png")
+```
+
+## Discusión ecológica y metodológica
+
+-   **¿Por qué AUC (0.557–0.580) y TSS (0.117–0.158) son moderados?**
+    -   Al modelar todo el género *Anolis*, se agregan nichos de múltiples ecomorfos que ocupan casi toda la isla, solapando presencias y puntos de fondo (Smith et al.).
+-   **¿Por qué domina la precipitación sobre la temperatura?**
+    -   Los lagartos amortiguan la temperatura mediante **termorregulación conductual** (sol/sombra), pero no pueden compensar la sequía ni la falta de humedad para sus huevos.
+-   **Limitación y futuro:** modelar a nivel de género promedia respuestas divergentes; futuros trabajos deben modelar especies o ecomorfos individuales.
+
+## Reproducibilidad del proyecto
+
+Flujo modular reproducible en R (`set.seed(123)`):
+
+-   **`02_variables_y_depuracion.R`:** descarga climática (CHELSA v2.1), relieve (`elevatr`), colinealidad (Spearman) y adelgazamiento a \~1 km.
+-   **`03_modelos_sdm.R`:** validación cruzada espacial en 5 bloques (*k-means*), ajuste de MaxEnt, Random Forest y CART, métricas y mapas.
+-   **`04_figuras.R`:** generación de mapas y gráficos en `ggplot2` (300 dpi).
+-   **`Plantilla.Rmd` y `referencias.bib`:** manuscrito reproducible con 18 referencias verificadas.
+
+## Auditoría al uso de Inteligencia Artificial
+
+Errores detectados en los borradores asistidos por IA y corregidos manualmente:
+
+1.  **Conflicto `intersect()` (`terra` vs. `dplyr`):** corregido especificando `terra::intersect()`.
+2.  **Servidores caídos de `geodata`:** migrado a `rnaturalearth`, CHELSA v2.1 (`/vsicurl/`) y `elevatr`.
+3.  **Ruta HTTP 404 obsoleta de CHELSA:** actualizada de `/envicloud/chelsa/chelsa_V2/` a `/chelsav2/`.
+4.  **Fallo de `maxnet()` con `tibble`:** convertido a `data.frame` con `as.data.frame()`.
+5.  **Columna matricial en `calc_metricas()`:** reescrito para devolver `tibble` con `AUC` y `TSS`.
+6.  **Secciones omitidas y títulos cortados:** añadidas preguntas, objetivos, hipervínculos y gráficos en `ggplot2`.
+
+## Agradecimientos
+
+-   A la **Universidad Autónoma de Santo Domingo (UASD)** y a la cátedra de **Biogeografía (GEO-131)** por el marco académico de esta investigación.
+-   A las plataformas y repositorios de acceso abierto que hicieron posible el análisis: **GBIF**, **CHELSA v2.1**, **AWS Terrain Tiles** y **Natural Earth**.
+-   A la comunidad desarrolladora del ecosistema espacial y estadístico de **R** (`terra`, `sf`, `maxnet`, `randomForest`, `rpart`, `ggplot2`).
+
+::: small-note
+**Contacto:** Heriberto Miguel Matos Castillo \| Repositorio reproducible en R y Quarto.
+:::
