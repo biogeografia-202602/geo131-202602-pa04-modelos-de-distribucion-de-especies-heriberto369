@@ -1,0 +1,118 @@
+---
+title: "Modelado de distribución del género Anolis en La Española"
+author: "Heriberto Miguel Matos Castillo"
+date: "`r Sys.Date()`"
+output: html_document
+bibliography: referencias.bib
+link-citations: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE, fig.align = "center")
+library(readr)
+library(knitr)
+```
+
+# Introducción
+
+Los modelos de distribución de especies (SDM, por sus siglas en inglés) correlacionan registros georreferenciados de presencia con variables ambientales para estimar la idoneidad del hábitat y proyectar el nicho ecológico realizado en el espacio geográfico [@guisan2005predicting; @elith2009species]. Desde una perspectiva conceptual, estas aproximaciones se fundamentan en la distinción clásica entre el nicho fundamental —definido por las tolerancias fisiológicas abióticas de un organismo— y el nicho realizado, que incorpora las restricciones impuestas por interacciones bióticas y limitaciones de dispersión dentro del espacio accesible [@hutchinson1957concluding; @soberon2005interpretation].
+
+En las Antillas Mayores, los lagartos del género *Anolis* constituyen uno de los sistemas modelo más emblemáticos de radiación adaptativa y evolución convergente [@losos1998contingency; @losos2009lizards]. En La Española, la compleja heterogeneidad topográfica y climática —que abarca desde bosques secos costeros y valles áridos intramontanos hasta bosques húmedos y nublados de alta montaña— ha impulsado la diversificación de decenas de especies especializadas en distintos microhábitats estructurales o ecomorfos [@losos2009lizards; @mahler2013exceptional]. Debido a su condición de ectotermos, la fisiología, actividad locomotora y balance hídrico de los anolinos dependen estrechamente de los regímenes térmicos y pluviométricos locales [@huey1976cost; @kearney2009mechanistic]. Evaluar la idoneidad ambiental a escala de género permite caracterizar la envolvente bioclimática agregada de este clado en la isla y examinar cómo responden distintas familias de algoritmos ante un gradiente ambiental altamente heterogéneo [@smith2019evaluating].
+
+No obstante, las predicciones de los SDM están condicionadas tanto por la calidad espacial de los datos de ocurrencia como por la elección del algoritmo y la estrategia de validación [@elith2006novel; @valavi2022predictive]. Los registros provenientes de colecciones biológicas y plataformas de ciencia ciudadana suelen presentar un fuerte sesgo espacial hacia carreteras y centros urbanos, lo que puede distorsionar la estimación del nicho si no se aplica un adelgazamiento espacial previo [@aiello2015spthin]. Asimismo, las particiones aleatorias de entrenamiento y prueba tienden a inflar artificialmente las métricas de desempeño debido a la autocorrelación espacial, haciendo indispensable el uso de validación cruzada estructurada por bloques geográficos [@roberts2017cross].
+
+## Pregunta de investigación
+
+¿Cómo se distribuye espacialmente la idoneidad ambiental del género *Anolis* en La Española, qué algoritmo (MaxEnt, Random Forest o CART) alcanza el mayor desempeño predictivo bajo validación cruzada espacial y qué variables bioclimáticas o topográficas determinan en mayor medida este patrón?
+
+## Objetivos
+
+### Objetivo general
+Modelar la distribución potencial del género *Anolis* en La Española mediante la comparación de algoritmos de máxima entropía y aprendizaje automático (MaxEnt, Random Forest y CART) bajo un esquema de validación cruzada espacial.
+
+### Objetivos específicos
+1. Depurar y adelgazar espacialmente los registros de ocurrencia de *Anolis* en La Española a una resolución de ~1 km ($n = 2,112$ presencias independientes) junto con variables bioclimáticas y topográficas no colineales.
+2. Comparar el desempeño predictivo de MaxEnt, Random Forest y CART mediante las métricas AUC-ROC y TSS en una validación cruzada espacial de 5 bloques geográficos.
+3. Determinar la importancia relativa de la temperatura media anual (`bio01_temp`), la precipitación anual (`bio12_prec`), la estacionalidad de la precipitación (`bio15_prec_est`) y la pendiente del terreno (`pendiente`) sobre la idoneidad predicha del género.
+
+# Metodología
+
+## Datos de ocurrencia y depuración espacial
+Se descargaron registros georreferenciados del género *Anolis* para República Dominicana y Haití desde GBIF mediante `rgbif` (5,984 registros únicos con coordenadas válidas). Para reducir el sesgo de muestreo asociado a zonas urbanas y vías de acceso, se aplicó un adelgazamiento espacial (*spatial thinning*) reteniendo un único registro por celda de ~1 km dentro del polígono de La Española (`rnaturalearth`), resultando en **2,112 presencias independientes** [@aiello2015spthin].
+
+## Variables ambientales
+Se seleccionaron cuatro predictores ambientales a ~1 km de resolución: temperatura media anual (`bio01_temp`), precipitación anual (`bio12_prec`) y estacionalidad de la precipitación (`bio15_prec_est`) provenientes de CHELSA v2.1 [@karger2017chelsa], junto con la pendiente del terreno en grados (`pendiente`) derivada de datos de elevación de AWS Terrain Tiles mediante `elevatr`.
+
+## Modelado y validación cruzada espacial
+Se generó un conjunto balanceado de 2,112 puntos de fondo aleatorios dentro de la isla y se ajustaron tres algoritmos: **MaxEnt** (`maxnet`) [@phillips2017opening], **Random Forest** (`randomForest`, 500 árboles) [@breiman2001random] y **CART** (`rpart`). Para controlar la autocorrelación espacial, se aplicó una validación cruzada espacial de 5 bloques geográficos generados mediante *k-means* [@roberts2017cross], evaluando cada modelo con el área bajo la curva ROC (**AUC-ROC**) y el índice **TSS** (*True Skill Statistic*) [@allouche2006assessing].
+
+# Resultados
+
+## Distribución de registros y desempeño de los modelos
+Los 2,112 registros depurados cubren ampliamente la geografía de La Española, abarcando tierras bajas costeras, valles intramontanos y sistemas montañosos (Figura 1).
+
+```{r fig-ocurrencias, fig.cap="Figura 1. Registros depurados del género Anolis en La Española (n = 2,112; malla de ~1 km).", out.width="85%"}
+knitr::include_graphics("resultados/figuras/fig1_ocurrencias_anolis.png")
+```
+
+En la validación cruzada espacial (Tabla 1), **MaxEnt** obtuvo el mayor desempeño promedio (AUC = 0.580; TSS = 0.158), seguido por **Random Forest** (AUC = 0.566; TSS = 0.130), que presentó la menor desviación estándar entre bloques (DE = 0.030), y **CART** (AUC = 0.557; TSS = 0.117).
+
+```{r tabla-metricas}
+metricas <- read_csv("resultados/metricas_cv_espacial.csv", show_col_types = FALSE)
+kable(
+  metricas,
+  caption = "Tabla 1. Desempeño de los modelos bajo validación cruzada espacial (5 bloques).",
+  col.names = c("Modelo", "AUC media", "AUC DE", "TSS media", "TSS DE")
+)
+```
+
+## Mapas de idoneidad e importancia de variables
+Los tres algoritmos proyectan una idoneidad ambiental amplia a lo largo de La Española, con variaciones locales en la intensidad predicha (Figura 2).
+
+```{r fig-mapas, fig.cap="Figura 2. Comparación espacial de la idoneidad ambiental predicha para el género Anolis en La Española.", out.width="100%"}
+knitr::include_graphics("resultados/figuras/fig2_mapas_idoneidad.png")
+```
+
+De acuerdo con Random Forest (Figura 3), las variables más influyentes correspondieron al régimen hídrico —precipitación anual (`bio12_prec`: 577.7) y estacionalidad de la precipitación (`bio15_prec_est`: 571.1)—, seguidas por la pendiente (498.1) y, en menor medida, la temperatura media anual (`bio01_temp`: 390.8).
+
+```{r fig-importancia, fig.cap="Figura 3. Importancia relativa de las variables ambientales según Random Forest (MeanDecreaseGini).", out.width="80%"}
+knitr::include_graphics("resultados/figuras/fig3_importancia_variables.png")
+```
+
+# Discusión
+
+Los valores moderados de discriminación obtenidos bajo validación cruzada espacial (AUC entre 0.557 y 0.580; TSS entre 0.117 y 0.158) son ecológica y metodológicamente consistentes con la escala taxonómica analizada [@allouche2006assessing; @smith2019evaluating]. Cuando se modelan entidades supraespecíficas como un género completo, el algoritmo estima un nicho compuesto que agrega las respuestas ambientales de múltiples especies con requerimientos contrastantes [@smith2019evaluating]. Dado que la radiación adaptativa de *Anolis* en La Española ha colonizado prácticamente toda la amplitud de hábitats disponibles —desde matorrales xerofíticos hasta bosques montanos húmedos— [@losos2009lizards; @mahler2013exceptional], las presencias ocupan la mayor parte del espacio ambiental disponible en la isla. Este amplio solapamiento entre presencias y puntos de fondo reduce naturalmente la capacidad de separación binaria de los clasificadores, efecto que se acentúa al evaluar la transferibilidad geográfica mediante bloques espaciales independientes en lugar de particiones aleatorias [@roberts2017cross].
+
+Al comparar los tres algoritmos, **MaxEnt** alcanzó el mayor desempeño discriminativo promedio, coincidiendo con estudios comparativos que destacan su robustez frente a datos de presencia-fondo y relaciones respuesta-ambiente suaves mediante regularización [@elith2006novel; @phillips2017opening]. Por su parte, **Random Forest** mostró la menor variabilidad entre bloques espaciales ($\text{DE} = 0.030$), reflejando la estabilidad derivada del ensamble de múltiples árboles de decisión [@breiman2001random; @valavi2022predictive], aunque con mayor tendencia al ajuste local en las proyecciones cartográficas que **CART**, cuya estructura de partición simple produjo superficies más generalizadas.
+
+Desde una perspectiva ecofisiológica, la mayor contribución relativa de la precipitación anual (`bio12_prec`) y su estacionalidad (`bio15_prec_est`) frente a la temperatura media anual (`bio01_temp`) concuerda con la ecología térmica e hídrica de los lagartos tropicales. Mientras que los ectotermos insulares pueden amortiguar parcialmente las variaciones macroclimáticas de temperatura mediante termorregulación conductual —seleccionando microhábitats soleados o sombreados dentro del dosel y el sotobosque— [@huey1976cost; @kearney2009mechanistic], la disponibilidad hídrica y la duración de la estación seca restringen directamente la productividad primaria, la abundancia de artrópodos presa y la supervivencia de huevos y juveniles [@losos2009lizards]. Asimismo, el peso de la pendiente (`pendiente`) captura la heterogeneidad fisiográfica de los sistemas montañosos de La Española, asociados a gradientes de humedad orográfica y refugios boscosos.
+
+Finalmente, la principal limitación de este enfoque radica en que el modelado a nivel de género promedia nichos divergentes y omite interacciones bióticas interespecíficas, como la partición de recursos y la exclusión competitiva entre ecomorfos simpátricos [@soberon2005interpretation; @losos2009lizards]. Futuras investigaciones deberían desagregar los análisis por especies individuales o gremios ecomorfológicos, e incorporar variables de estructura de vegetación o microclima a escala fina para incrementar la resolución ecológica y el poder predictivo [@guisan2005predicting; @smith2019evaluating].
+
+# Reproducibilidad
+
+Todo el flujo de trabajo es completamente reproducible en R y está organizado de forma modular en el repositorio del proyecto:
+
+* **`02_variables_y_depuracion.R`**: Descarga y recorte de variables ambientales (CHELSA v2.1 y AWS Terrain Tiles), evaluación de colinealidad (Spearman) y adelgazamiento espacial de ocurrencias a ~1 km (`datos/rasters/variables_anolis_1km.tif` y `datos/ocurrencias_anolis_thin_1km.csv`).
+* **`03_modelos_sdm.R`**: Generación de puntos de fondo, validación cruzada espacial en 5 bloques (*k-means*), ajuste de MaxEnt, Random Forest y CART, exportación de métricas (`resultados/metricas_cv_espacial.csv`) y mapas continuos (`resultados/mapas/`).
+* **`04_figuras.R`**: Generación de las figuras en alta resolución (300 dpi) en `resultados/figuras/`.
+* **`Plantilla.Rmd` y `referencias.bib`**: Manuscrito reproducible y base bibliográfica.
+* **Control de aleatoriedad**: Se fijó la semilla `set.seed(123)` antes de los muestreos espaciales y el entrenamiento de modelos.
+
+```{r entorno-r}
+cat("Versión de R:", R.version.string, "\n")
+cat("Paquetes principales: terra, sf, dplyr, readr, rnaturalearth, elevatr, maxnet, rpart, randomForest, pROC, knitr\n")
+```
+
+# Auditoría al uso de Inteligencia Artificial
+
+Durante el desarrollo técnico del flujo de trabajo en R y la estructuración del manuscrito se utilizó asistencia de IA generativa. A continuación se documentan de manera transparente los errores introducidos por la IA y las correcciones aplicadas tras la verificación manual y la ejecución en RStudio:
+
+1. **Enmascaramiento de funciones (`terra` vs. `dplyr`)**: El script inicial invocaba `intersect()` sin prefijo de paquete tras cargar `dplyr`, provocando conflicto con `terra::intersect()`. *Corrección*: se especificó `terra::intersect()`.
+2. **Dependencia de servidores no disponibles (`geodata`)**: La primera propuesta dependía de `geodata` para GADM y WorldClim, cuyos servidores se encontraban fuera de servicio, devolviendo objetos `NULL`. *Corrección*: se migró el polígono a `rnaturalearth`, el clima a CHELSA v2.1 vía `/vsicurl/` y el relieve a `elevatr`.
+3. **Ruta remota obsoleta de CHELSA v2.1 (Error HTTP 404)**: La IA suministró inicialmente una URL desactualizada (`/envicloud/chelsa/chelsa_V2/`). *Corrección*: se actualizó a la ruta vigente (`/chelsav2/`).
+4. **Incompatibilidad de `tibble` en `maxnet`**: Al pasar un `tibble` de `dplyr` a `maxnet()`, el algoritmo falló con un error de subíndices. *Corrección*: se convirtió la tabla de entrenamiento a `data.frame` clásico mediante `as.data.frame()`.
+5. **Estructura incorrecta en el resumen de métricas**: La función auxiliar `calc_metricas()` devolvía un vector transpuesto que generaba una columna matricial en lugar de columnas independientes `AUC` y `TSS`, provocando un fallo en `dplyr::summarise()`. *Corrección*: se reescribió la función para devolver directamente un `tibble` con columnas nombradas.
+6. **Omisión de secciones obligatorias, hipervínculos y formato gráfico**: Los borradores iniciales omitieron la pregunta de investigación, los objetivos alineados con título y resultados, la reproducibilidad, la auditoría de IA, los hipervínculos en citas (`link-citations: true`) y presentaron títulos cortados en las figuras base. *Corrección*: se incorporaron todas las secciones requeridas y se migraron los gráficos a `ggplot2` e inserción mediante `knitr::include_graphics()`.
+
+# Referencias

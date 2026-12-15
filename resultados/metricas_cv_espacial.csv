@@ -1,0 +1,4 @@
+modelo,AUC_media,AUC_sd,TSS_media,TSS_sd
+MaxEnt,0.58,0.054,0.158,0.059
+Random Forest,0.566,0.03,0.13,0.048
+CART,0.557,0.046,0.117,0.072
